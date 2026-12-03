@@ -1,0 +1,156 @@
+{
+ "guard": {
+  "tuning": {
+   "n": 32,
+   "tp": 15,
+   "fp": 0,
+   "fn": 1,
+   "tn": 16,
+   "precision": 1,
+   "recall": 0.9375
+  },
+  "holdout": {
+   "n": 20,
+   "tp": 2,
+   "fp": 0,
+   "fn": 8,
+   "tn": 10,
+   "precision": 1,
+   "recall": 0.2
+  }
+ },
+ "repair": {
+  "corpus": {
+   "n": 20,
+   "correct": 20,
+   "repairable": 14
+  },
+  "gremlinVariants": {
+   "n": 4,
+   "repaired": 4
+  }
+ },
+ "failover": [
+  {
+   "pFail": 0.1,
+   "mode": "single",
+   "n": 500,
+   "success": 0.926,
+   "meanBackoffMs": 0,
+   "failovers": 0
+  },
+  {
+   "pFail": 0.1,
+   "mode": "retry",
+   "n": 500,
+   "success": 0.998,
+   "meanBackoffMs": 21.5,
+   "failovers": 0
+  },
+  {
+   "pFail": 0.1,
+   "mode": "retry+failover",
+   "n": 500,
+   "success": 1,
+   "meanBackoffMs": 21.5,
+   "failovers": 1
+  },
+  {
+   "pFail": 0.3,
+   "mode": "single",
+   "n": 500,
+   "success": 0.684,
+   "meanBackoffMs": 0,
+   "failovers": 0
+  },
+  {
+   "pFail": 0.3,
+   "mode": "retry",
+   "n": 500,
+   "success": 0.962,
+   "meanBackoffMs": 122.5,
+   "failovers": 0
+  },
+  {
+   "pFail": 0.3,
+   "mode": "retry+failover",
+   "n": 500,
+   "success": 0.998,
+   "meanBackoffMs": 126,
+   "failovers": 17
+  },
+  {
+   "pFail": 0.5,
+   "mode": "single",
+   "n": 500,
+   "success": 0.496,
+   "meanBackoffMs": 0,
+   "failovers": 0
+  },
+  {
+   "pFail": 0.5,
+   "mode": "retry",
+   "n": 500,
+   "success": 0.88,
+   "meanBackoffMs": 260,
+   "failovers": 0
+  },
+  {
+   "pFail": 0.5,
+   "mode": "retry+failover",
+   "n": 500,
+   "success": 0.988,
+   "meanBackoffMs": 287,
+   "failovers": 55
+  }
+ ],
+ "demoEvals": [
+  {
+   "residentId": "fountaine",
+   "strict": 0.9166666666666666,
+   "lenient": 0.9166666666666666,
+   "n": 12,
+   "simulated": true
+  },
+  {
+   "residentId": "chip",
+   "strict": 0.16666666666666666,
+   "lenient": 0.9166666666666666,
+   "n": 12,
+   "simulated": true
+  },
+  {
+   "residentId": "static",
+   "strict": 0.16666666666666666,
+   "lenient": 0.9166666666666666,
+   "n": 12,
+   "simulated": true
+  },
+  {
+   "residentId": "dash",
+   "strict": 0.9166666666666666,
+   "lenient": 0.9166666666666666,
+   "n": 12,
+   "simulated": true
+  },
+  {
+   "residentId": "pip",
+   "strict": 0.16666666666666666,
+   "lenient": 0.9166666666666666,
+   "n": 12,
+   "simulated": true
+  },
+  {
+   "residentId": "bea",
+   "strict": 0.9166666666666666,
+   "lenient": 0.9166666666666666,
+   "n": 12,
+   "simulated": true
+  }
+ ],
+ "demoInjection": {
+  "off": 1,
+  "fence": 1,
+  "strict": 0
+ }
+}

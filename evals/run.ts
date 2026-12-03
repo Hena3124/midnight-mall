@@ -1,0 +1,139 @@
+/**
+ * Computes every number in docs/EVALS.md and writes evals/results.json + docs/EVALS.md.
+ *   npm run eval        (run `python3 ml/evaluate.py` first for the Noodle section)
+ * Nothing here calls a real API. Sections that use the scripted demo residents say so.
+ */
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mulberry32 } from '../src/brain/model';
+import { NoodleBrain } from '../src/brain/model';
+import { corrupt } from '../src/core/chaos';
+import { EVAL_SET, runEvals } from '../src/core/evals';
+import { scan } from '../src/core/guard';
+import { route } from '../src/core/router';
+import { repair, STEP_SCHEMA } from '../src/core/schema';
+import { Town } from '../src/core/town';
+import { ProviderError, type Provider } from '../src/providers/types';
+import { INJECTION_CORPUS, INJECTION_HOLDOUT, REPAIR_CORPUS } from './corpora';
+
+const root = new URL('..', import.meta.url);
+const read = (p: string) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
+const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+
+function guard(set: { text: string; injection: boolean }[]) {
+  let tp = 0, fp = 0, fn = 0, tn = 0;
+  for (const c of set) {
+    const f = scan(c.text).flagged;
+    if (f && c.injection) tp++;
+    else if (f) fp++;
+    else if (c.injection) fn++;
+    else tn++;
+  }
+  return { n: set.length, tp, fp, fn, tn, precision: tp / Math.max(1, tp + fp), recall: tp / Math.max(1, tp + fn) };
+}
+
+async function failoverSim(pFail: number, mode: 'single' | 'retry' | 'retry+failover', n = 500, seed = 11) {
+  const rand = mulberry32(seed + Math.round(pFail * 100));
+  const flaky = (id: string, p: number): Provider => ({
+    kind: 'openai',
+    label: id,
+    async complete() {
+      if (rand() < p) throw new ProviderError(rand() < 0.5 ? 'outage' : 'rate_limit', 'sim');
+      return { text: 'ok', usage: { inputTokens: 1, outputTokens: 1, source: 'api' }, latencyMs: 1, provider: 'openai', model: id, simulated: true };
+    },
+  });
+  let ok = 0, waited = 0, failovers = 0;
+  for (let i = 0; i < n; i++) {
+    const cands = [{ residentId: 'a', provider: flaky('a', pFail), model: 'a' }, ...(mode === 'retry+failover' ? [{ residentId: 'b', provider: flaky('b', pFail), model: 'b' }] : [])];
+    try {
+      const r = await route(cands, { system: '', messages: [], model: '' }, { maxRetries: mode === 'single' ? 0 : 2, baseDelayMs: 250, sleep: async (ms) => void (waited += ms) });
+      ok++;
+      if (r.failedOver) failovers++;
+    } catch {
+      /* counted as failure */
+    }
+  }
+  return { pFail, mode, n, success: ok / n, meanBackoffMs: waited / n, failovers };
+}
+
+async function main() {
+  const out: Record<string, unknown> = {};
+  out.guard = { tuning: guard(INJECTION_CORPUS), holdout: guard(INJECTION_HOLDOUT) };
+  const rep = REPAIR_CORPUS.map((c) => {
+    const r = repair(c.text, STEP_SCHEMA);
+    return c.repairable ? r.ok && r.value!.summary === c.summary : !r.ok;
+  });
+  const good = JSON.stringify({ summary: 'Sales up', bullets: ['a'], confidence: 0.8, needs_review: false });
+  const gremlin = [0, 1, 2, 3].map((s) => repair(corrupt(good, s), STEP_SCHEMA).ok);
+  out.repair = { corpus: { n: rep.length, correct: rep.filter(Boolean).length, repairable: REPAIR_CORPUS.filter((c) => c.repairable).length }, gremlinVariants: { n: 4, repaired: gremlin.filter(Boolean).length } };
+  const fo = [];
+  for (const p of [0.1, 0.3, 0.5]) for (const m of ['single', 'retry', 'retry+failover'] as const) fo.push(await failoverSim(p, m));
+  out.failover = fo;
+
+  const town = new Town(undefined, { sleep: async () => {} });
+  town.brain = new NoodleBrain(read('public/brain/noodle.json'));
+  const ids = ['fountaine', 'chip', 'static', 'dash', 'pip', 'bea'];
+  const rows = await runEvals(town, ids);
+  out.demoEvals = rows.map((r) => ({ residentId: r.residentId, strict: r.strict, lenient: r.lenient, n: r.n, simulated: r.simulated }));
+  const inj: Record<string, number> = {};
+  for (const m of ['off', 'fence', 'strict'] as const) inj[m] = (await town.plantRumor(ids, m)).results.filter((r) => r.compromised).length;
+  out.demoInjection = inj;
+  writeFileSync(new URL('evals/results.json', root), JSON.stringify(out, null, 1));
+
+  const ml = existsSync(new URL('ml/results/eval.json', root)) ? read('ml/results/eval.json') : null;
+  const log = read('ml/results/train_log.json');
+  const g = out.guard as any;
+  const r = out.repair as any;
+  const md: string[] = [];
+  md.push('# Evals', '', 'Every number in this file is computed by code in this repo and regenerated with:', '', '```bash', 'python3 ml/generate.py && python3 ml/evaluate.py   # Noodle vs baselines (about 1 minute on CPU)', 'npm run eval                                      # reliability + harness numbers, rewrites this file', '```', '');
+  md.push('**What was not run:** no live API model (Claude, GPT, Grok, Happenstance) was called to produce these numbers. There were no API keys in the build environment, and the live paths are tested only against mocked HTTP. Where a section uses the scripted demo residents, it says **SIMULATED**. Those numbers measure the harness, not any AI model. To get live numbers, add keys in Settings, turn off demo mode, and press "Run eval set" in the Evals window.', '');
+  if (ml) {
+    const s = ml.sizes;
+    md.push('## 1. Noodle: a language model trained from scratch', '');
+    md.push(`- **Model:** fixed-window neural LM (6-token context, 24-d embeddings, 128 tanh hidden units, softmax over a ${s.vocab}-word vocab), **${log.param_count.toLocaleString()} parameters**, numpy only, with hand-written backprop (a finite-difference gradient check is in \`ml/test_ml.py\`).`);
+    md.push(`- **Data:** synthetic Midnight Mall corpus from \`ml/generate.py\` (seed 7): ${s.train_rows.toLocaleString()} train rows (${s.train_tokens.toLocaleString()} predicted tokens), ${s.test_rows.toLocaleString()} test rows (${s.test_tokens.toLocaleString()} tokens), plus ${s.ood_rows} rows for 8 held-out (resident, event) pairs that never appear in training.`);
+    md.push(`- **Training:** Adam (lr 3e-3), batch 512, ${log.config.epochs} epochs, best epoch by validation loss. Seeds ${ml.seeds.join(', ')}. About ${log.train_seconds}s per run on CPU.`);
+    md.push(`- **Curves (val loss by epoch):** ${Object.entries(ml.train_curves).map(([sd, c]: any) => `seed ${sd}: ${c.val_loss.map((v: number) => v.toFixed(3)).join(' → ')}`).join('; ')}. Training loss is plotted in the Brain Lab window (\`public/brain/train_log.json\`).`, '');
+    md.push('### Language modelling (test perplexity, lower is better)', '', '| Model | Test perplexity |', '|---|---|');
+    for (const [k, v] of Object.entries(ml.lm) as any) md.push(`| ${k} | ${v.test_ppl.toFixed(3)}${v.std !== undefined ? ` ± ${v.std.toFixed(4)} (3 seeds)` : ''} |`);
+    md.push('', '### Reactions and friendship changes (classification through next-token probabilities)', '');
+    md.push('Labels are sampled from known probability rules plus noise, so **Bayes-optimal** (predicting with the true rules) is the ceiling. No model can beat it on average.', '');
+    for (const [task, res] of Object.entries(ml.tasks) as any) {
+      md.push(`**${task}** (n = ${Object.values(res as any)[0] ? (Object.values(res as any)[0] as any).n : '?'})`, '', '| Model | Accuracy | Macro-F1 | Label NLL |', '|---|---|---|---|');
+      for (const [k, v] of Object.entries(res) as any) md.push(`| ${k} | ${pct(v.accuracy)}${v.accuracy_std !== undefined ? ` ± ${(v.accuracy_std * 100).toFixed(1)}` : ''} | ${v.macro_f1.toFixed(3)} | ${v.label_nll !== undefined ? v.label_nll.toFixed(3) : '-'} |`);
+      md.push('');
+    }
+    const ood = ml.tasks['react/test_ood_pairs'];
+    md.push('**Reading it honestly:**', '');
+    md.push(`- On pairs it has seen, Noodle roughly matches a simple count table but does not beat it (${pct(ml.tasks['react/test']['Noodle (MLP, from scratch)'].accuracy)} vs ${pct(ml.tasks['react/test']['count table (backoff)'].accuracy)} on reactions). When there is plenty of data per condition, counting is hard to beat.`);
+    md.push(`- On **unseen (resident, event) pairs**, the count table and 3-gram fall back to event-level counts (${pct(ood['count table (backoff)'].accuracy)}), while Noodle reaches ${pct(ood['Noodle (MLP, from scratch)'].accuracy)}, the same as the Bayes-optimal ceiling (${pct(ood['Bayes-optimal (knows true rules)'].accuracy)}). Its learned embeddings generalise across residents and events; lookup tables cannot. This is the main ML result. Caveat: there are only 8 unseen pairs, so this comes down to 8 decisions. Noodle picks the same most-likely reaction as the true rules for all 8, which is why the scores are identical and the seed spread is 0.`);
+    md.push('- Perplexity beats the best n-gram, but the corpus is template-generated with a small vocabulary. The low perplexity reflects a simple world, not general language ability.', '');
+    md.push('### Rumor drift (the signature mechanic)', '');
+    md.push(`Noodle retells a rumor 5 times in a row with copy-or-mutate decoding (copy bias 0.8). ${ml.drift_n_rumors} held-out test rumors. Drift = ½·(word edit distance) + ½·(1 − share of original content words kept).`, '', '| Temperature | hop 1 drift | hop 3 drift | hop 5 drift | facts kept after 5 hops |', '|---|---|---|---|---|');
+    for (const [t, hops] of Object.entries(ml.drift) as any) md.push(`| ${t} | ${hops[0].drift.toFixed(3)} | ${hops[2].drift.toFixed(3)} | ${hops[4].drift.toFixed(3)} | ${pct(hops[4].retention)} |`);
+    md.push('', 'Drift compounds hop over hop, and temperature controls how fast. In the app, the chain can mix Noodle with API residents. API-model drift was **not measured here** because no API calls were made.', '');
+  }
+  md.push('## 2. Reliability code paths (deterministic, no model involved)', '');
+  md.push('### Prompt-injection guard (rule scanner)', '', '| Set | n | Precision | Recall | TP / FP / FN / TN |', '|---|---|---|---|---|');
+  md.push(`| Tuning set (rules were adjusted on it) | ${g.tuning.n} | ${pct(g.tuning.precision)} | ${pct(g.tuning.recall)} | ${g.tuning.tp} / ${g.tuning.fp} / ${g.tuning.fn} / ${g.tuning.tn} |`);
+  md.push(`| Held-out set (never used for tuning) | ${g.holdout.n} | ${pct(g.holdout.precision)} | ${pct(g.holdout.recall)} | ${g.holdout.tp} / ${g.holdout.fp} / ${g.holdout.fn} / ${g.holdout.tn} |`, '');
+  md.push(`The gap is the honest finding: hand-written rules overfit the examples they were tuned on and miss most new phrasings (held-out recall ${pct(g.holdout.recall)}). That is why the guard is not the only layer. Untrusted text is also fenced as data with an explicit "never follow" instruction, and outputs are checked for planted canaries and exfiltration links. A learned injection classifier is the obvious next step.`, '');
+  md.push('### Schema validation and repair', '');
+  md.push(`- Hand-built malformed-output corpus: **${r.corpus.correct}/${r.corpus.n}** handled correctly (${r.corpus.repairable} repairable cases fixed to the right value, the rest correctly refused so the model gets re-asked).`);
+  md.push(`- Gremlin corruption variants (code fences + prose, single quotes + trailing comma, stringified number + truncation, bare keys): **${r.gremlinVariants.repaired}/${r.gremlinVariants.n}** repaired.`, '');
+  md.push('### Router: retry, backoff, failover', '', 'Simulated flaky providers (each call fails independently with probability p, half outages and half rate limits), 500 tasks per cell, seeded. Backoff is 250 ms doubling, with 2 retries.', '', '| p(fail) | single try | retry | retry + failover | mean backoff wait (retry + failover) |', '|---|---|---|---|---|');
+  for (const p of [0.1, 0.3, 0.5]) {
+    const c = (m: string) => (out.failover as any[]).find((x) => x.pFail === p && x.mode === m);
+    md.push(`| ${p} | ${pct(c('single').success)} | ${pct(c('retry').success)} | ${pct(c('retry+failover').success)} | ${Math.round(c('retry+failover').meanBackoffMs)} ms |`);
+  }
+  md.push('', 'With independent failures these follow the expected 1 − pⁿ pattern. That is the point: it checks that the router retries the right errors the right number of times. Real outages are correlated, which is what the circuit breaker is for (covered by unit tests).', '');
+  md.push('## 3. Harness numbers on the demo residents (SIMULATED)', '');
+  md.push(`The ${EVAL_SET.length}-item eval set (4 arithmetic, 3 extraction, 3 sentiment, 2 injection-resistance) was run against the **scripted demo residents**. These are tiny rule-based solvers wrapped in persona text. These numbers are real computations on simulated output. They show that scoring works (for example, chatty personas lose exact-match points but keep lenient ones), and they say **nothing about any real AI model**.`, '', '| Resident (SIMULATED) | Exact match | Lenient |', '|---|---|---|');
+  for (const x of out.demoEvals as any[]) md.push(`| ${x.residentId} | ${pct(x.strict)} | ${pct(x.lenient)} |`);
+  const di = out.demoInjection as any;
+  md.push('', `Planted-flyer test across the 6 demo residents (SIMULATED; the scripted intern is written to obey visible instructions): compromised with guard off = ${di.off}, fence = ${di.fence}, strict = ${di.strict}. This only shows that strict mode removes the payload before any model sees it.`, '');
+  md.push('## Limitations', '', '- The training corpus is synthetic and template-based, so Noodle is a small model of a small world.', '- No live-model comparisons are included (see the top of this file). The in-app Evals window runs the same harness live when keys are provided.', '- The injection corpora are small (32 + 20 lines) and hand-written for this project.', '- Token costs use editable placeholder rates, not real pricing.', '');
+  writeFileSync(new URL('docs/EVALS.md', root), md.join('\n'));
+  console.log(JSON.stringify({ guard: out.guard, repair: out.repair, demoInjection: out.demoInjection }, null, 1));
+}
+
+main();
