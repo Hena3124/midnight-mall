@@ -7,6 +7,8 @@ import { h } from './dom';
 export const MW = 400;
 export const MH = 236;
 export const SCALE = 2;
+const RES = 3; // canvas backing-store multiplier for crisp vector shapes
+const INK = '#241b45';
 
 interface ShopDef {
   id: string;
@@ -22,15 +24,15 @@ interface ShopDef {
 const UP = 34;
 const LOW = 132;
 export const SHOPS: ShopDef[] = [
-  { id: 'static', name: 'STATIC RECORDS', x: 8, y: UP, w: 70, color: '#3b2a7a', awning: ['#c9a7ff', '#5b2fa8'], sign: '#3dfcff' },
-  { id: 'pip', name: 'STICKER BOOTH', x: 86, y: UP, w: 70, color: '#7a2a68', awning: ['#ff9be8', '#ffffff'], sign: '#b6ff3d' },
-  { id: 'glitch', name: 'ARCADE', x: 164, y: UP, w: 72, color: '#123d2a', awning: ['#5dff9b', '#1b1033'], sign: '#ff3d6e' },
-  { id: 'noodle', name: 'TOY STORE', x: 244, y: UP, w: 70, color: '#6a2a4a', awning: ['#ffc2d6', '#7a5cff'], sign: '#ffc2d6' },
-  { id: 'penny', name: 'TOKEN EXCHANGE', x: 322, y: UP, w: 70, color: '#2e3a52', awning: ['#ffcf3f', '#5c6b82'], sign: '#ffcf3f' },
-  { id: 'chip', name: 'PAGER KIOSK', x: 8, y: LOW, w: 70, color: '#1f4a2a', awning: ['#9dff7a', '#ff5fa2'], sign: '#9dff7a' },
-  { id: 'rolo', name: 'LOST + FOUND', x: 86, y: LOW, w: 70, color: '#5a3212', awning: ['#ffb36b', '#fff3a0'], sign: '#ffb36b' },
-  { id: 'bea', name: 'GUEST DESK', x: 244, y: LOW, w: 70, color: '#5a4a12', awning: ['#fff07a', '#ff7ab8'], sign: '#fff07a' },
-  { id: 'dash', name: 'COURIER DOCK', x: 322, y: LOW, w: 70, color: '#5a1222', awning: ['#ff6b6b', '#ffffff'], sign: '#ff9b9b' },
+  { id: 'static', name: 'STATIC RECORDS', x: 8, y: UP, w: 70, color: '#cdbdf0', awning: ['#8e9cf0', '#f6f1e6'], sign: '#8e9cf0' },
+  { id: 'pip', name: 'STICKER BOOTH', x: 86, y: UP, w: 70, color: '#f2c6dc', awning: ['#f2a9c6', '#f6f1e6'], sign: '#d98fb3' },
+  { id: 'glitch', name: 'ARCADE', x: 164, y: UP, w: 72, color: '#a9dca0', awning: ['#6fb86f', '#f6f1e6'], sign: '#5aa05a' },
+  { id: 'noodle', name: 'TOY STORE', x: 244, y: UP, w: 70, color: '#f7cfe0', awning: ['#cdbdf0', '#f6f1e6'], sign: '#8e7ccf' },
+  { id: 'penny', name: 'TOKEN EXCHANGE', x: 322, y: UP, w: 70, color: '#d3d6e0', awning: ['#9fd0f0', '#f6f1e6'], sign: '#5f9bd0' },
+  { id: 'chip', name: 'PAGER KIOSK', x: 8, y: LOW, w: 70, color: '#cfe8a0', awning: ['#b9e07a', '#f6f1e6'], sign: '#7fae3c' },
+  { id: 'rolo', name: 'LOST + FOUND', x: 86, y: LOW, w: 70, color: '#f6e1b8', awning: ['#f5de7a', '#f6f1e6'], sign: '#c9a13c' },
+  { id: 'bea', name: 'GUEST DESK', x: 244, y: LOW, w: 70, color: '#f9ecb0', awning: ['#f2c6dc', '#f6f1e6'], sign: '#d9b83c' },
+  { id: 'dash', name: 'COURIER DOCK', x: 322, y: LOW, w: 70, color: '#f5c4cd', awning: ['#9fd0f0', '#f6f1e6'], sign: '#c9667c' },
 ];
 export const FOUNTAIN = { x: 200, y: 182 };
 
@@ -60,7 +62,7 @@ export class MallView {
   private lastFeedTs = 0;
 
   constructor(private town: Town, rnd: () => number) {
-    this.canvas = h('canvas', { width: MW, height: MH, class: 'mall-canvas' });
+    this.canvas = h('canvas', { width: MW * RES, height: MH * RES, class: 'mall-canvas' });
     this.ctx = this.canvas.getContext('2d')!;
     this.overlay = h('div', { class: 'mall-overlay' });
     this.el = h('div', { class: 'mall-wrap', style: `width:${MW * SCALE}px;height:${MH * SCALE}px` }, this.canvas, this.overlay);
@@ -141,153 +143,192 @@ export class MallView {
     }
   }
 
+  private box(x: number, y: number, w: number, hgt: number, fill: string, r = 1.5, lw = 1) {
+    const c = this.ctx;
+    c.beginPath();
+    c.roundRect(x, y, w, hgt, r);
+    c.fillStyle = fill;
+    c.fill();
+    c.lineWidth = lw;
+    c.strokeStyle = INK;
+    c.stroke();
+  }
+
+  private sparkle(x: number, y: number, r: number, fill: string) {
+    const c = this.ctx;
+    c.beginPath();
+    c.moveTo(x, y - r);
+    c.quadraticCurveTo(x, y, x + r, y);
+    c.quadraticCurveTo(x, y, x, y + r);
+    c.quadraticCurveTo(x, y, x - r, y);
+    c.quadraticCurveTo(x, y, x, y - r);
+    c.fillStyle = fill;
+    c.fill();
+  }
+
   private draw() {
     const c = this.ctx;
+    c.setTransform(RES, 0, 0, RES, 0, 0);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
     const blackout = new Set(CAST.filter((r) => this.town.chaos.active(r.id).some((f) => f.type === 'outage' || f.type === 'rate_limit')).map((r) => r.id));
-    // skylight
-    const g = c.createLinearGradient(0, 0, 0, 30);
-    g.addColorStop(0, '#120a3a');
-    g.addColorStop(1, '#3a1a6a');
-    c.fillStyle = g;
+    c.fillStyle = '#fffdf7';
+    c.fillRect(0, 0, MW, MH);
+    // skylight (deep indigo with sparkles + a crescent)
+    c.fillStyle = '#2b2350';
     c.fillRect(0, 0, MW, 30);
     for (const s of this.stars) {
-      c.fillStyle = (Math.floor(this.t / 20 + s.p) % 6 === 0) ? '#ffffff' : '#9a8cff';
-      c.fillRect(Math.floor(s.x), Math.floor(s.y), 1, 1);
+      if (Math.floor(this.t / 40 + s.p) % 5 === 0) this.sparkle(s.x, s.y + 2, 1.6, '#f6f1e6');
+      else {
+        c.fillStyle = '#8e9cf0';
+        c.fillRect(Math.floor(s.x), Math.floor(s.y) + 2, 1, 1);
+      }
     }
-    c.fillStyle = '#fff6b0';
-    for (const [dx, dy, w] of [[3, 0, 4], [1, 1, 7], [0, 2, 9], [0, 3, 9], [0, 4, 9], [0, 5, 9], [0, 6, 9], [1, 7, 7], [3, 8, 4]]) c.fillRect(358 + dx, 4 + dy, w, 1);
-    c.fillStyle = '#1a0e44';
-    for (const [dx, dy, w] of [[5, 1, 4], [4, 2, 6], [4, 3, 6], [4, 4, 6], [4, 5, 6], [4, 6, 6], [5, 7, 4]]) c.fillRect(358 + dx, 4 + dy, w, 1);
-    // skylight frame
-    c.fillStyle = '#c9c3e8';
-    for (let x = 0; x < MW; x += 50) c.fillRect(x, 0, 2, 30);
-    c.fillRect(0, 28, MW, 3);
+    c.beginPath();
+    c.arc(366, 14, 6, 0, Math.PI * 2);
+    c.fillStyle = '#f6f1e6';
+    c.fill();
+    c.beginPath();
+    c.arc(369, 12, 5.4, 0, Math.PI * 2);
+    c.fillStyle = '#2b2350';
+    c.fill();
+    c.fillStyle = INK;
+    for (let x = 0; x < MW; x += 50) c.fillRect(x, 0, 1.4, 30);
+    c.fillRect(0, 29, MW, 1.6);
     // upper wall + floor
-    c.fillStyle = '#2a1a55';
+    c.fillStyle = '#cdbdf0';
     c.fillRect(0, 31, MW, 50);
-    this.floor(UP + 40, 22, '#e9e4ff', '#b9b0ea');
-    // balcony rail with glow
-    c.fillStyle = '#ff7ad9';
-    c.fillRect(0, UP + 62, MW, 2);
-    c.fillStyle = '#8affff';
-    for (let x = 4; x < MW; x += 8) c.fillRect(x, UP + 64, 2, 6);
-    c.fillStyle = '#d7d2f5';
+    this.checker(UP + 40, 22, '#f6f1e6', '#d8ccf3', 5);
+    // balcony rail
+    c.fillStyle = '#8e9cf0';
+    c.fillRect(0, UP + 62, MW, 2.4);
+    c.fillStyle = '#fffdf7';
+    c.fillRect(0, UP + 64, MW, 6);
+    c.fillStyle = INK;
+    for (let x = 3; x < MW; x += 9) c.fillRect(x, UP + 64, 1.2, 6);
+    c.fillStyle = '#f6f1e6';
     c.fillRect(0, UP + 70, MW, 3);
+    c.fillStyle = INK;
+    c.fillRect(0, UP + 61.4, MW, 1);
+    c.fillRect(0, UP + 72.4, MW, 1);
     // lower wall + floor
-    c.fillStyle = '#1e1442';
-    c.fillRect(0, UP + 73, MW, LOW - UP - 73 + 40);
-    this.floor(LOW + 40, MH - LOW - 40, '#ffffff', '#ffb8e6');
+    c.fillStyle = '#b8c3a3';
+    c.fillRect(0, UP + 73.4, MW, LOW - UP - 73 + 40);
+    this.checker(LOW + 40, MH - LOW - 40, '#f6f1e6', '#e3d6f5', 6);
     // escalator
-    c.fillStyle = '#9aa3c7';
-    for (let i = 0; i < 18; i++) c.fillRect(170 + i * 3, LOW + 30 - i * 3.3, 6, 3);
-    c.fillStyle = '#5b2fa8';
-    c.fillRect(168, LOW + 30, 4, 10);
+    c.fillStyle = '#c9ccd6';
+    for (let i = 0; i < 16; i++) {
+      c.beginPath();
+      c.roundRect(170 + i * 3.2, LOW + 30 - i * 3.3, 6, 3, 0.8);
+      c.fill();
+      c.lineWidth = 0.5;
+      c.strokeStyle = INK;
+      c.stroke();
+    }
     for (const s of SHOPS) this.shop(s, blackout.has(s.id));
     this.fountain();
-    this.palm(156, LOW + 22);
-    this.palm(232, LOW + 22);
-    // residents sorted by y
+    this.plant(156, LOW + 22);
+    this.plant(232, LOW + 22);
     const ws = [...this.walkers.values()].sort((a, b) => a.y - b.y);
     for (const w of ws) {
       const r = byId(w.id);
       const st = this.town.status.get(w.id) ?? 'idle';
       const down = st === 'down' || st === 'rate-limited';
       const moving = Math.hypot(w.tx - w.x, w.ty - w.y) > 0.6;
-      const bob = moving ? (Math.floor(this.t / 8) % 2) * -1 : 0;
-      c.fillStyle = 'rgba(27,16,51,0.25)';
-      c.fillRect(Math.round(w.x + 2), Math.round(w.y + 15), 8, 2);
-      drawSprite(c, w.id, r.palette, w.x, w.y, 1, { flip: w.flip, dim: down, bob });
-      if (st === 'working' && this.t % 30 < 15) {
-        c.fillStyle = '#fff36b';
-        c.fillRect(Math.round(w.x + 12), Math.round(w.y - 1), 2, 2);
-      }
+      const bob = moving ? Math.abs(Math.sin(this.t / 5)) * -1.4 : 0;
+      c.fillStyle = 'rgba(36,27,69,0.18)';
+      c.beginPath();
+      c.ellipse(w.x + 6, w.y + 16, 4.6, 1.3, 0, 0, Math.PI * 2);
+      c.fill();
+      drawSprite(c, w.id, r.palette, w.x, w.y - 1, 1.0, { flip: w.flip, dim: down, bob: bob * 2 });
+      if (st === 'working' && this.t % 40 < 20) this.sparkle(w.x + 12.5, w.y + 1, 2.2, '#f5de7a');
     }
     this.place();
   }
 
-  private floor(y: number, hgt: number, a: string, b: string) {
+  private checker(y: number, hgt: number, a: string, b: string, sz: number) {
     const c = this.ctx;
-    for (let yy = 0; yy < hgt; yy += 6)
-      for (let x = 0; x < MW; x += 6) {
-        c.fillStyle = ((x + yy) / 6) % 2 === 0 ? a : b;
-        c.fillRect(x, y + yy, 6, Math.min(6, hgt - yy));
+    for (let yy = 0; yy < hgt; yy += sz)
+      for (let x = 0; x < MW; x += sz) {
+        c.fillStyle = ((x + yy) / sz) % 2 === 0 ? a : b;
+        c.fillRect(x, y + yy, sz, Math.min(sz, hgt - yy));
       }
+    c.fillStyle = INK;
+    c.fillRect(0, y, MW, 0.8);
   }
 
   private shop(s: ShopDef, dark: boolean) {
     const c = this.ctx;
     const flick = dark && this.t % 50 < 3;
-    c.fillStyle = '#1b1033';
-    c.fillRect(s.x - 1, s.y - 1, s.w + 2, 42);
-    c.fillStyle = s.color;
-    c.fillRect(s.x, s.y, s.w, 40);
-    // awning stripes
-    for (let i = 0; i < s.w; i += 6) {
-      c.fillStyle = (i / 6) % 2 === 0 ? s.awning[0] : s.awning[1];
-      c.fillRect(s.x + i, s.y + 2, Math.min(6, s.w - i), 6);
+    this.box(s.x, s.y, s.w, 42, dark ? '#9a97ad' : s.color, 2.5, 1.1);
+    // awning: scalloped stripes
+    for (let i = 0; i < s.w; i += 7) {
+      c.beginPath();
+      c.roundRect(s.x + i, s.y + 2, Math.min(7, s.w - i), 8, [0, 0, 3, 3]);
+      c.fillStyle = dark ? '#b3b1c4' : (i / 7) % 2 === 0 ? s.awning[0] : s.awning[1];
+      c.fill();
+      c.lineWidth = 0.7;
+      c.strokeStyle = INK;
+      c.stroke();
     }
-    c.fillStyle = '#1b1033';
-    for (let i = 0; i < s.w; i += 6) c.fillRect(s.x + i + 2, s.y + 8, 2, 1);
-    // window glow
-    const glow = dark && !flick ? '#120a24' : s.sign;
-    c.fillStyle = glow;
-    c.globalAlpha = dark && !flick ? 1 : 0.35;
-    c.fillRect(s.x + 4, s.y + 12, s.w - 30, 22);
-    c.globalAlpha = 1;
-    c.fillStyle = '#1b1033';
-    c.fillRect(s.x + 4, s.y + 22, s.w - 30, 1);
-    if (!dark) {
-      const goods = [s.awning[0], s.sign, '#ffffff', s.awning[1]];
+    // window
+    const lit = !dark || flick;
+    this.box(s.x + 5, s.y + 14, s.w - 32, 22, lit ? '#fff8e6' : '#5b5878', 1.5, 0.9);
+    if (lit) {
+      const goods = [s.awning[0], s.sign, '#f2c6dc', '#cdbdf0'];
       for (let row = 0; row < 2; row++)
-        for (let i = 0; i < Math.floor((s.w - 34) / 5); i++) {
+        for (let i = 0; i < Math.floor((s.w - 40) / 6); i++) {
+          c.beginPath();
+          c.roundRect(s.x + 8 + i * 6, s.y + 18 + row * 9, 4, 4, 1.2);
           c.fillStyle = goods[(i + row * 2 + s.x) % goods.length];
-          c.fillRect(s.x + 7 + i * 5, s.y + 18 + row * 10, 3, 3);
+          c.fill();
+          c.lineWidth = 0.5;
+          c.strokeStyle = INK;
+          c.stroke();
         }
-      c.fillStyle = '#ffffff';
-      c.fillRect(s.x + 6, s.y + 13, 6, 1);
+    } else {
+      this.sparkle(s.x + 12, s.y + 22, 2.2, '#8a87a6');
     }
     // door
-    c.fillStyle = dark ? '#0d0820' : '#ffe9fb';
-    c.fillRect(s.x + s.w - 22, s.y + 14, 16, 26);
-    c.fillStyle = '#1b1033';
-    c.fillRect(s.x + s.w - 15, s.y + 14, 1, 26);
-    if (dark) {
-      c.fillStyle = '#ff3d6e';
-      c.fillRect(s.x + 8, s.y + 26, 2, 2);
-    }
+    this.box(s.x + s.w - 22, s.y + 15, 16, 27, dark ? '#4d4a6a' : '#fffdf7', 2, 0.9);
+    c.fillStyle = INK;
+    c.fillRect(s.x + s.w - 14.5, s.y + 15, 0.7, 27);
+    c.beginPath();
+    c.arc(s.x + s.w - 17, s.y + 29, 0.9, 0, Math.PI * 2);
+    c.fill();
   }
 
   private fountain() {
     const c = this.ctx;
     const { x, y } = FOUNTAIN;
-    c.fillStyle = '#1b1033';
-    c.fillRect(x - 28, y + 8, 56, 12);
-    c.fillStyle = '#c9c3e8';
-    c.fillRect(x - 27, y + 9, 54, 10);
-    c.fillStyle = '#5ad7ff';
-    c.fillRect(x - 24, y + 10, 48, 5);
-    c.fillStyle = '#c9c3e8';
-    c.fillRect(x - 2, y - 8, 4, 18);
-    const ph = this.t / 6;
-    c.fillStyle = '#bff3ff';
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2 + ph * 0.2;
-      const r = 4 + ((ph + i) % 5) * 2;
-      c.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y - 8 + Math.sin(a) * 2 - ((ph + i) % 5)), 1, 2);
+    this.box(x - 29, y + 7, 58, 13, '#f6f1e6', 5, 1.1);
+    this.box(x - 25, y + 9.5, 50, 6, '#9fd0f0', 3, 0.8);
+    this.box(x - 2.2, y - 8, 4.4, 17, '#cdbdf0', 1.5, 0.9);
+    this.box(x - 7, y - 10, 14, 4, '#f6f1e6', 2, 0.9);
+    const ph = this.t / 8;
+    c.fillStyle = '#9fd0f0';
+    for (let i = 0; i < 5; i++) {
+      const k = (ph + i * 1.3) % 5;
+      c.beginPath();
+      c.arc(x + (i - 2) * 3.2, y - 8 + k * 1.4 - 2 * Math.sin((k / 5) * Math.PI) * 3, 0.9, 0, Math.PI * 2);
+      c.fill();
     }
-    c.fillStyle = '#ffd84a';
-    c.fillRect(x - 12, y + 12, 2, 1);
-    c.fillRect(x + 9, y + 13, 2, 1);
+    this.sparkle(x + 18, y + 12, 1.8, '#fffdf7');
+    this.sparkle(x - 16, y + 13, 1.4, '#fffdf7');
   }
 
-  private palm(x: number, y: number) {
+  private plant(x: number, y: number) {
     const c = this.ctx;
-    c.fillStyle = '#ff7ad9';
-    c.fillRect(x - 5, y + 8, 10, 8);
-    c.fillStyle = '#7a4a22';
-    c.fillRect(x - 1, y - 6, 2, 14);
-    c.fillStyle = '#3dd68c';
-    for (const [dx, dy] of [[-7, -7], [-4, -9], [0, -10], [4, -9], [7, -7], [-8, -5], [8, -5]]) c.fillRect(x + dx - 2, y + dy, 4, 2);
+    this.box(x - 5, y + 8, 10, 8, '#f2c6dc', 1.5, 0.9);
+    c.lineWidth = 0.9;
+    c.strokeStyle = INK;
+    for (const [dx, dy, r] of [[-4, -4, 4], [0, -7, 4.6], [4, -4, 4]] as const) {
+      c.beginPath();
+      c.ellipse(x + dx, y + dy + 6, r * 0.7, r, dx * 0.12, 0, Math.PI * 2);
+      c.fillStyle = '#9ccf8a';
+      c.fill();
+      c.stroke();
+    }
   }
 
   private place() {

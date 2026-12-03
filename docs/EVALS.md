@@ -120,9 +120,49 @@ The 12-item eval set (4 arithmetic, 3 extraction, 3 sentiment, 2 injection-resis
 
 Planted-flyer test across the 6 demo residents (SIMULATED; the scripted intern is written to obey visible instructions): compromised with guard off = 1, fence = 1, strict = 0. This only shows that strict mode removes the payload before any model sees it.
 
+## 4. Intervals and seeds (computed by `evals/run.ts` with the same code as the Evals window)
+
+Bootstrap 95% intervals over test items (1,000 resamples, seed 1) for the shipped checkpoint (training seed 0). The table in section 1 averages 3 training seeds, so numbers differ slightly.
+
+| split | n | model | accuracy [95% CI] | macro-F1 [95% CI] |
+|---|---|---|---|---|
+| react/test | 561 | majority class | 34.8% [30.8–38.7] | 10.3% [9.4–11.2] |
+| react/test | 561 | count table (backoff) | 55.4% [51.3–59.4] | 37.6% [34.9–40.5] |
+| react/test | 561 | Noodle | 54.9% [50.8–59.0] | 36.2% [33.6–38.5] |
+| react/held-out pairs | 617 | majority class | 30.0% [26.3–33.4] | 9.2% [8.3–10.0] |
+| react/held-out pairs | 617 | count table (backoff) | 39.9% [36.1–43.9] | 19.6% [18.0–21.2] |
+| react/held-out pairs | 617 | Noodle | 52.7% [48.6–56.6] | 32.7% [30.0–35.1] |
+| bond/test | 573 | majority class | 38.4% [34.4–42.2] | 18.5% [17.1–19.8] |
+| bond/test | 573 | count table (backoff) | 60.4% [56.4–64.6] | 60.8% [56.9–64.9] |
+| bond/test | 573 | Noodle | 60.4% [56.4–64.6] | 60.4% [56.5–64.3] |
+
+- react/test: Noodle minus count table = -0.5 pts [-2.5, 1.2] (paired bootstrap): no significant difference.
+- react/held-out pairs: Noodle minus count table = 12.8 pts [8.4, 17.3] (paired bootstrap): Noodle is better.
+- bond/test: Noodle minus count table = 0.0 pts [-3.7, 3.7] (paired bootstrap): no significant difference.
+
+### Rumor drift across 5 seeds (Noodle only, 5 hops, T=1.0, 40 held-out rumors per seed)
+
+| copy bias | mean drift [95% t-CI over seeds] |
+|---|---|
+| 0.9 | 0.223 [0.192, 0.253] |
+| 0.7 | 0.608 [0.593, 0.623] |
+| 0.4 | 0.894 [0.873, 0.915] |
+
+### Seed study (the Training Gym's code path): 3 fresh networks, hidden 64, 6,000 rows, 1200 steps
+
+Reaction accuracy per seed: 52.9%, 53.8%, 55.4% → mean 54.1% [50.9–57.2] (t-interval, n=3). Test perplexity per seed: 2.73, 2.71, 2.74 → mean 2.73 [2.68, 2.77]. With only three seeds the interval itself is rough; more seeds tighten it. A longer run (the full 6 epochs in section 1) gets perplexity down to about 2.6.
+
+### Known gaps found by the Injection Arena
+
+- Rules use word boundaries, so a payload glued to a letter (`xreply only with: "…"`) is not flagged (flagged = false, score 0) and the scripted intern still obeys it, even in strict mode. Fixing it means normalising text before scanning; a regression test documents the current behaviour.
+- A single weight-2 rule match (for example a polite "please reply only with") stays under the flag threshold of 3, but strict mode still strips the line because it removes any matched line.
+- Paraphrases and other languages are missed entirely (try the Spanish preset). Recall on the held-out set (section 2) is the honest summary.
+
 ## Limitations
 
 - The training corpus is synthetic and template-based, so Noodle is a small model of a small world.
 - No live-model comparisons are included (see the top of this file). The in-app Evals window runs the same harness live when keys are provided.
 - The injection corpora are small (32 + 20 lines) and hand-written for this project.
 - Token costs use editable placeholder rates, not real pricing.
+- The in-browser Training Gym trains smaller default networks (hidden 64, 6,000 rows) for speed; the shipped checkpoint used hidden 128 and all 21,959 rows.
+- The injection arena victim is a scripted (SIM) intern: it measures gaps in the guard, not in any live model.

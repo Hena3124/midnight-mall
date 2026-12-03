@@ -1,6 +1,6 @@
 # Video script: OpenSesame AI Internship (5 minutes or less)
 
-Target length is about 4:30 at a relaxed pace (about 640 spoken words). Upload to YouTube as unlisted. **[Brackets]** are on-screen cues, not lines to read. Before recording, open the app (`npm run dev`), keep Demo mode on, and do one dry run of each event so the intercom has some gossip in it.
+Target length is about 4:40 at a relaxed pace (about 640 spoken words plus short demo pauses). If you run long, cut the Finance workflow line first. Upload to YouTube as unlisted. **[Brackets]** are on-screen cues, not lines to read. Before recording, open the app (`npm run dev`), keep Demo mode on, do one dry run of each event so the intercom has some gossip in it, and open the Training Gym once so the 2.6 MB corpus is already loaded.
 
 ---
 
@@ -26,27 +26,31 @@ Third, I like building with people. I ran operations for Temple's OwlHacks hacka
 
 **[Share screen: the mall desktop]**
 
-This is Midnight Mall. The problem: I use a lot of AI tools, including ChatGPT, Claude, Grok, Instinct, Broadly AI, Muse and Happenstance. They're all in separate tabs, and I couldn't see which one is good at what, what it costs, or how it fails.
+This is Midnight Mall. The problem: I use ChatGPT, Claude, Grok, Instinct, Broadly AI, Muse and Happenstance, all in separate tabs, and I couldn't see which one is good at what, what it costs, or how it fails. So each AI became a character who runs a shop. Chip is ChatGPT, the overconfident intern. Old Fountaine is Claude. Tools with no public API join by paste-in, and the app labels what's simulated.
 
-So each AI became a character who runs a shop. Chip is ChatGPT, the overconfident intern. Old Fountaine is Claude, who settles arguments. Static is Grok, the snarky DJ. Tools with no public API, like Instinct and Muse, join by paste-in. I'm upfront about that in the app.
+**[Open Workflow Cartridges, run Finance, 10 seconds]**
 
-**[Open Workflow Cartridges, run Finance]**
+The useful part is workflows: one resident plans, one drafts, one reviews. The math is done in code, and the auditor flags any number that isn't in the data.
 
-The useful part is the workflows. This one is a budget variance summary: one resident plans, one drafts, one reviews, and the reviewer can send it back. The math is done in code, not by the model. Penny, the auditor, flags any number in the draft that isn't in the data. Right now this runs in demo mode, which is clearly labeled as simulated, and with an API key the same pipeline calls the real model.
+**[Open Training Gym, press Start, let the loss curve fall for about 15 seconds, drag the learning-rate slider once]**
 
-**[Mall window: Cut power on Chip, then Slip the flyer with guard off, then strict]**
+I wanted real ML in here, not just API calls. This is Noodle, a tiny language model I trained from scratch, and it trains right here in the browser. I wrote the forward pass, the backprop and the optimizer by hand, and a test checks my gradients against finite differences. Watch the loss fall from random-guess level while its sample sentences go from word salad to English. One click plugs this brand-new brain into the whole mall.
 
-The events are really reliability tests. A blackout is a simulated outage, and the router retries, backs off, and fails over to another resident. The flyer hides a prompt injection in a document. With the guard off, Chip obeys it. In strict mode, the guard strips those lines out before any model sees them.
+**[Open Evals, press Score]**
 
-**[Open Brain Lab]**
+Then I evaluate it honestly, with confidence intervals. On reactions for pairs it never saw, it gets 52.7 percent versus 39.9 for a lookup table, and the paired interval on that gap excludes zero. On pairs it did see, it only ties the table, and I say so.
 
-I also wanted to understand the model side, so I trained a tiny language model from scratch, Noodle. It has 55 thousand parameters, uses numpy, and I wrote the backprop by hand. I trained it on a synthetic mall dataset I generated, and it runs right in the browser. On reactions for resident and event combinations it never saw, it matches the best possible accuracy on that small test, while a count-based baseline drops to about 40%.
+**[Open Rumor Relay: drag a chip to reorder the chain, then press the 20-seed sweep]**
 
-**[Open Rumor Relay, Broadcast]**
+My favorite part: a rumor passes from model to model and I measure how much it drifts. Reorder the chain, and it re-measures. The sweep gives a mean and interval across twenty seeds.
 
-And this is my favorite part. A rumor passes from model to model, and I measure how much it drifts at each hop. You can watch "12 pagers went missing" turn into "99 pagers" by the end.
+**[Open Router: cut power on Chip, send four requests. Then open Injection Arena: Polite ask, slip it under the door]**
 
-I also report what didn't work. My rule-based injection guard catches 94% of attacks on the examples I tuned it on, but only 20% on a held-out set. That's in the docs, and it's why the guard has backup layers.
+Reliability is interactive too. Cut power on Chip and watch the retries, the circuit breaker opening, and failover. In the arena I write a flyer, and the guard explains its decision line by line. My rule-based guard catches 94 percent of attacks it was tuned on but only 20 percent on a held-out set, and the arena helped me find a real bypass, which I documented.
+
+**[Open Receipts, press Re-run all]**
+
+And every claim in the app links to the test behind it. One button recomputes six of them live.
 
 ## 3:30 to 4:20 · What excites me about AI in learning and work
 
@@ -64,4 +68,4 @@ Thanks for watching. The code, tests and every number I mentioned are in the rep
 MS CS at NYU Tandon, graduating May 2028 · production ML data pipelines at Tech Tunes · momentum backtest: found and fixed a compounding bug, Sharpe 0.27, p = 0.55, not significant · co-authored paper on shame and guilt in students' AI use in computing education · OwlHacks operations 2022 to 2025 · co-founder of CureOn · also built: PRLens (ML pull-request risk analyzer) and contributions to the aac-voice-api npm package, which you can mention if there's time.
 
 ### Numbers in the demo (all from docs/EVALS.md)
-55,433 parameters · unseen-pair reaction accuracy 52.7% (Noodle and the Bayes ceiling) vs 39.9% (count table) · injection guard recall 93.8% tuning vs 20.0% held-out. If you retrain, re-read docs/EVALS.md before recording.
+55,433 parameters (shipped checkpoint) · unseen-pair reaction accuracy 52.7% (Noodle and the Bayes ceiling) vs 39.9% (count table); paired bootstrap difference 12.8 points, 95% CI [8.4, 17.3] (section 4) · injection guard recall 93.8% tuning vs 20.0% held-out · six receipts recompute live. The Training Gym's own numbers vary by run; don't quote them. If you retrain, re-read docs/EVALS.md before recording.

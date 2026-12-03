@@ -6,6 +6,7 @@ import { INJECTION_CORPUS, INJECTION_HOLDOUT, REPAIR_CORPUS } from '../../../eva
 import type { App } from '../ctx';
 import { modeBadge } from '../badges';
 import { clear, fmtMs, fmtUsd, h, pct } from '../dom';
+import { statsRunner } from './statsRunner';
 
 function guardStats(set: { text: string; injection: boolean }[]) {
   let tp = 0, fp = 0, fn = 0, tn = 0;
@@ -55,6 +56,7 @@ export function evalsWindow(app: App) {
       );
     };
     body.append(
+      statsRunner(app),
       h('div', { class: 'pre-label' }, 'Reliability checks (computed live in your browser, no model needed)'),
       rel,
       h('div', { class: 'pre-label' }, 'Same prompts, every resident'),

@@ -75,4 +75,21 @@ describe('router: retry, backoff, failover', () => {
     now = 1001;
     expect(br.state('a')).toBe('closed');
   });
+
+  it('breaker snapshot reports closed -> open (with cooldown left) -> half-open -> closed', async () => {
+    let now = 0;
+    const br = new CircuitBreaker(3, 1000, () => now);
+    expect(br.snapshot('a')).toMatchObject({ state: 'closed', fails: 0 });
+    br.failure('a');
+    br.failure('a');
+    expect(br.snapshot('a')).toMatchObject({ state: 'closed', fails: 2, threshold: 3 });
+    br.failure('a');
+    expect(br.snapshot('a')).toMatchObject({ state: 'open', remainingMs: 1000 });
+    now = 400;
+    expect(br.snapshot('a').remainingMs).toBe(600);
+    now = 1001;
+    expect(br.snapshot('a').state).toBe('half-open');
+    br.success('a');
+    expect(br.snapshot('a')).toMatchObject({ state: 'closed', fails: 0 });
+  });
 });

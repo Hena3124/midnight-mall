@@ -35,11 +35,31 @@ It's a playful version of a real question: **what happens to information as it p
 
 All characters and sprites are original pixel art drawn for this project. No brand logos or existing mascots are used.
 
+## Try it: things you can poke (all computed live)
+
+| Window | What you do | What's real |
+|---|---|---|
+| **Training Gym** | Drag sliders for hidden size, data size, learning rate and temperature, press Start, and watch a brand-new Noodle learn: the loss curve ticks down from ln(vocab) in real time and sample gossip lines go from word salad to coherent. One click plugs your model into the whole town. | Forward pass, hand-written backprop and Adam run in a Web Worker in your browser. A test checks the gradients against finite differences. |
+| **Brain Lab** | Click a next-token probability bar to append that token and steer generation; change temperature and watch the distribution flatten. | Inference matches the numpy model to 1e-5 (parity test). |
+| **Rumor Relay** | Edit the rumor, **drag the chain chips to reorder** the models, and watch the measured drift re-compute. Press the 20-seed sweep for a mean and confidence interval for that exact route. | Drift metric is computed per hop; Noodle hops are real model samples. Other hops are SIM unless you add keys. |
+| **Router** | Cut power on a resident, send traffic, and watch retries with real backoff timers, the circuit breaker filling, opening and counting down, and failover. Tune retries and backoff live. | The router, breaker and failover are the same code path that protects live API calls. The outage is injected. |
+| **Injection Arena** | Write your own flyer. The guard scores it line by line with reasons, then you slip it to the intern with the guard off and in strict mode. Try to find a bypass. | The guard is real code. The victim intern is scripted (SIM), so the arena finds gaps in the guard, not in any live model. |
+| **Evals** | Score Noodle against baselines with bootstrap 95% intervals, run a rumor-drift study across seeds, or train fresh networks with several seeds and compare. | Everything is computed on the held-out data in your browser. |
+| **Receipts** | Every claim in the UI, linked to the test or eval file behind it. Press one button to recompute six of them live. | A test fails if a link points at a file or test title that doesn't exist. |
+
+![Training Gym](docs/img/training-gym.png)
+![Router](docs/img/router.png)
+![Injection Arena](docs/img/injection-arena.png)
+![Receipts](docs/img/receipts.png)
+![Evals with confidence intervals](docs/img/evals-ci.png)
+
 ## What's real and what's simulated
 
 | Part | Status |
 |---|---|
 | Noodle (local model) | **Real.** Trained by `ml/train.py`; browser inference matches Python to within 1e-5 (tested). |
+| Training Gym | **Real.** Trains a fresh network in the browser with hand-written gradients. Defaults are smaller than the shipped checkpoint so it is fast. |
+| Injection Arena victim | **Simulated** (scripted intern). The guard it tests is real. |
 | Router, retries, circuit breaker, failover | **Real code**, unit-tested. Blackouts are injected on purpose by Glitch. |
 | Injection guard, schema repair, number grounding, cost ledger | **Real code**, unit-tested, with corpus evals in `docs/EVALS.md`. |
 | OpenAI / Anthropic / xAI / custom / Happenstance adapters | **Real code**, tested against **mocked HTTP only**. No live calls were made while building this. |
@@ -58,8 +78,9 @@ All characters and sprites are original pixel art drawn for this project. No bra
   - ✉ **Sketchy flyer**: a newsletter with a planted prompt injection. Choose guard `off` / `fence` / `strict` and see who obeys.
   - 👾 **Glitch**: corrupts the next structured output. Penny validates it and repairs it, re-asking the model if needed.
 - **Rumor Relay.** The signature mechanic described above.
-- **Brain Lab.** Noodle's training curve, report card against baselines, and a playground with a temperature slider and live next-token probabilities.
-- **Evals Arcade.** The same hand-built eval set run across residents: exact match vs lenient, latency, tokens, cost. Plus live reliability checks.
+- **Brain Lab.** Noodle's training curve, report card against baselines, and a playground with a temperature slider and live, clickable next-token probabilities.
+- **Training Gym, Router, Injection Arena, Receipts.** See the table above.
+- **Evals Arcade.** A statistical runner (bootstrap and seed intervals), the same hand-built eval set run across residents (exact match vs lenient, latency, tokens, cost), and live reliability checks.
 - **Run Log.** Full trace per call: system prompt, prompt, response, latency, tokens (API usage fields when live), cost, and every retry/failover attempt.
 - **Token Exchange.** Calls, failures, tokens, cost and credits per resident.
 - **Settings.** Bring your own keys (kept in this browser's localStorage only), pick models, rebind any resident, set rates.
@@ -85,6 +106,8 @@ flowchart LR
     Town --> Schema[Schema validate + repair + re-ask]
     Town --> Ledger[Token & cost ledger]
     Town --> Noodle[Noodle inference<br/>hand-rolled TS]
+    Gym[Training Gym<br/>Web Worker: backprop + Adam] --> Noodle
+    Gym --> Stats[Eval runner<br/>bootstrap + seed intervals]
     Noodle --> Social[gossip · moods · bonds]
     Noodle --> Relay[Rumor Relay + drift metric]
   end
@@ -101,7 +124,7 @@ flowchart LR
 ```bash
 npm install
 npm run dev            # open the printed localhost URL (Demo mode works with zero keys)
-npm test               # 49 TypeScript tests (adapters with mocked fetch, router, guard, schema, cost, town, parity)
+npm test               # 77 TypeScript tests (adapters, router + breaker, guard, schema, cost, town, parity, live trainer gradients, stats, receipts)
 python3 -m unittest ml/test_ml.py   # 6 Python tests (determinism, gradient check, reproducible training)
 npm run build          # static site in dist/, deployable to any static host
 ```
@@ -112,10 +135,11 @@ Retrain Noodle and regenerate the numbers (numpy only, about 1 minute on a lapto
 python3 ml/generate.py --seed 7
 python3 ml/train.py --seed 0       # writes public/brain/noodle.json + tests/fixtures/parity.json
 python3 ml/evaluate.py             # 3 seeds vs baselines -> ml/results/eval.json
+python3 ml/export_corpus.py        # public/brain/corpus.json: data for the Training Gym and Evals window
 npm run eval                       # reliability numbers + rewrites docs/EVALS.md
 ```
 
-Screenshots and a smoke test (fails on any console error): `npm run build && npx vite preview --port 4173 &` then `node scripts/shots.mjs http://localhost:4173/ ./shots`.
+Screenshots and a smoke test (fails on any console error, and on missing behaviour: the gym's loss must fall, the router must open a breaker, the arena and receipts must work): `npm run build && npx vite preview --port 4173 &` then `node scripts/shots.mjs http://localhost:4173/ ./shots`.
 
 ### Live mode
 
@@ -126,6 +150,8 @@ Open **Settings**, paste the keys you want, set model names your account can use
 - **No live-model numbers yet.** The adapters were tested against mocked HTTP. No real API calls were made while building, so every live comparison is left for you to run in the Evals window.
 - **Noodle is small on purpose.** It has 55k parameters and was trained on a synthetic, template-generated corpus with a 241-word vocabulary. It models this mall well and nothing else. Its strength is generalising to unseen resident/event pairs, which lookup baselines cannot do. See `docs/EVALS.md`.
 - **The rule-based injection guard overfits.** It reaches 94% recall on the set it was tuned on but only 20% on a held-out set. Fencing and output canary checks are the backstop, and a learned classifier is future work.
+- **The Training Gym is small on purpose.** Defaults (hidden 64, 6,000 rows) train in seconds; the shipped checkpoint (hidden 128, 21,959 rows, 6 epochs) is better. Short runs have wide seed-to-seed intervals, which the Evals window shows.
+- **The arena victim is scripted.** Bypasses it finds are real gaps in the regex guard (documented in `docs/EVALS.md`), not jailbreaks of a live model.
 - **Agreement is lexical.** The Center Court heatmap uses content-word overlap, which is cheap and transparent but not semantic.
 - **Happenstance from the browser** may be blocked by CORS (unverified). Paste-in still works.
 - Default model names are editable placeholders. Cost rates are example placeholders, not real pricing.
@@ -135,9 +161,9 @@ Open **Settings**, paste the keys you want, set model names your account can use
 
 ```
 ml/          generator, numpy model + training, baselines & eval, Python tests
-public/brain noodle.json (weights), train_log.json, eval.json
-src/brain    TypeScript inference + copy-or-mutate retelling (mirrors ml/relay.py)
-src/core     town engine, router, chaos, guard, schema, cost, workflows, evals, drift
+public/brain noodle.json (weights), train_log.json, eval.json, corpus.json (for the gym + evals)
+src/brain    TypeScript inference, live trainer + worker, copy-or-mutate retelling (mirrors ml/relay.py)
+src/core     town engine, router, chaos, guard, schema, cost, workflows, evals, drift, stats, live checks
 src/providers adapters: anthropic, openaiCompat (OpenAI/xAI/custom), happenstance, paste, sim
 src/ui       window manager, mall canvas, sprites, windows
 evals/       corpora + eval runner that writes docs/EVALS.md

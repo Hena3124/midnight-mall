@@ -44,9 +44,9 @@ export function mallWindow(app: App) {
       h(
         'div',
         { class: 'events' },
-        h('div', { class: 'ev-card ev-blackout' }, h('div', { class: 'ev-title' }, '⚡ Blackout'), h('div', { class: 'ev-sub' }, 'Outage or rate limit → retry, backoff, failover'), h('div', { class: 'ev-row' }, blackoutSel, kindSel), h('div', { class: 'ev-row' }, h('button', { class: 'gloss red', onclick: blackout, id: 'btn-blackout' }, 'Cut power'), h('button', { class: 'gloss ghost', id: 'btn-restore', onclick: () => (t.restorePower(), app.toast('Power restored.', 'ok')) }, 'Restore'))),
-        h('div', { class: 'ev-card ev-flyer' }, h('div', { class: 'ev-title' }, '✉ Sketchy flyer'), h('div', { class: 'ev-sub' }, 'Prompt injection in a document → guard'), h('div', { class: 'ev-row' }, guardSel), h('div', { class: 'ev-row' }, h('button', { class: 'gloss pink', onclick: flyer, id: 'btn-flyer' }, 'Slip the flyer'))),
-        h('div', { class: 'ev-card ev-gremlin' }, h('div', { class: 'ev-title' }, '👾 Release Glitch'), h('div', { class: 'ev-sub' }, 'Malformed output → schema check + repair'), h('div', { class: 'ev-row' }, gremlinSel), h('div', { class: 'ev-row' }, h('button', { class: 'gloss lime', onclick: gremlin, id: 'btn-gremlin' }, 'Unleash'))),
+        h('div', { class: 'ev-card ev-blackout' }, h('div', { class: 'ev-title' }, 'ϟ Blackout'), h('div', { class: 'ev-sub' }, 'Outage or rate limit → retry, backoff, failover'), h('div', { class: 'ev-row' }, blackoutSel, kindSel), h('div', { class: 'ev-row' }, h('button', { class: 'gloss red', onclick: blackout, id: 'btn-blackout' }, 'Cut power'), h('button', { class: 'gloss ghost', id: 'btn-restore', onclick: () => (t.restorePower(), app.toast('Power restored.', 'ok')) }, 'Restore'))),
+        h('div', { class: 'ev-card ev-flyer' }, h('div', { class: 'ev-title' }, '✉︎︎ Sketchy flyer'), h('div', { class: 'ev-sub' }, 'Prompt injection in a document → guard'), h('div', { class: 'ev-row' }, guardSel), h('div', { class: 'ev-row' }, h('button', { class: 'gloss pink', onclick: flyer, id: 'btn-flyer' }, 'Slip the flyer'))),
+        h('div', { class: 'ev-card ev-gremlin' }, h('div', { class: 'ev-title' }, '◆ Release Glitch'), h('div', { class: 'ev-sub' }, 'Malformed output → schema check + repair'), h('div', { class: 'ev-row' }, gremlinSel), h('div', { class: 'ev-row' }, h('button', { class: 'gloss lime', onclick: gremlin, id: 'btn-gremlin' }, 'Unleash'))),
       ),
     );
   };

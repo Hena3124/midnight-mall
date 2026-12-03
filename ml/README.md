@@ -8,6 +8,7 @@ A 55k-parameter neural language model trained from scratch with numpy. It has no
 - `train.py`: trains, keeps the best epoch by validation loss, and writes `public/brain/noodle.json`, the training log, and the Python/TS parity fixture.
 - `relay.py`: copy-or-mutate retelling and the drift metric, with the same PRNG (mulberry32) as the TypeScript side.
 - `evaluate.py`: 3 seeds vs unigram/bigram/trigram (interpolated absolute discounting), majority class, a count-table baseline, and the Bayes ceiling. Also measures rumor drift by temperature.
+- `export_corpus.py`: ships the (shuffled) synthetic corpus to `public/brain/corpus.json` for the browser Training Gym and Evals window.
 - `test_ml.py`: generator determinism, bit-identical training with a fixed seed, loss decreasing, finite-difference gradient check, PRNG known values, and the drift metric.
 
 Results: `docs/EVALS.md`.

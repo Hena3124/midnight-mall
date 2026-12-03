@@ -13,13 +13,13 @@ export function centerCourt(app: App) {
     const ring = async () => {
       const ids = [...checks].filter(([, c]) => c.checked).map(([id]) => id);
       if (!ids.length) return;
-      clear(out, h('div', { class: 'empty' }, '🔔 The fountain bell rings… residents are thinking.'));
+      clear(out, h('div', { class: 'empty' }, '✧ The fountain bell rings… residents are thinking.'));
       ids.forEach((id) => app.mall.visit(id, 'fountaine'));
       const r = await app.town.townHall(q.value, ids);
       const name = (id: string) => byId(id).name;
       const heat = h('div', { class: 'heat', style: `grid-template-columns: 70px repeat(${r.agree.ids.length}, 34px)` },
         h('span', {}), r.agree.ids.map((id) => h('span', { class: 'heat-h' }, name(id).split(' ').pop()!)),
-        r.agree.m.map((row, i) => [h('span', { class: 'heat-h left' }, name(r.agree.ids[i]).split(' ').pop()!), row.map((v) => h('span', { class: 'heat-c', title: v.toFixed(2), style: `background: rgba(255, 79, 184, ${0.12 + v * 0.88})` }, v >= 0.999 ? '—' : v.toFixed(2).slice(1)))]),
+        r.agree.m.map((row, i) => [h('span', { class: 'heat-h left' }, name(r.agree.ids[i]).split(' ').pop()!), row.map((v) => h('span', { class: 'heat-c', title: v.toFixed(2), style: `background: rgba(142, 156, 240, ${0.12 + v * 0.88})` }, v >= 0.999 ? '—' : v.toFixed(2).slice(1)))]),
       );
       const syn = r.synth.value as { consensus: string; disagreements: string[]; pick: string } | null;
       clear(
@@ -39,7 +39,7 @@ export function centerCourt(app: App) {
       );
     };
     body.append(
-      h('div', { class: 'form' }, h('label', {}, 'Ask the whole mall'), q, h('div', { class: 'checks' }, eligible.map((r) => h('label', { class: 'check' }, checks.get(r.id)!, r.name))), h('button', { class: 'gloss pink', onclick: ring, id: 'btn-court' }, '🔔 Ring the fountain bell')),
+      h('div', { class: 'form' }, h('label', {}, 'Ask the whole mall'), q, h('div', { class: 'checks' }, eligible.map((r) => h('label', { class: 'check' }, checks.get(r.id)!, r.name))), h('button', { class: 'gloss pink', onclick: ring, id: 'btn-court' }, '✧ Ring the fountain bell')),
       out,
     );
   };

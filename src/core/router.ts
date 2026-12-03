@@ -23,16 +23,26 @@ export interface RouteResult {
   failedOver: boolean;
 }
 
+export interface BreakerSnapshot {
+  state: 'closed' | 'open' | 'half-open';
+  fails: number;
+  threshold: number;
+  remainingMs: number;
+  cooldownMs: number;
+}
+
 /** Per-resident circuit breaker: after N consecutive retryable failures, skip it for a cooldown. */
 export class CircuitBreaker {
   private fails = new Map<string, number>();
   private openUntil = new Map<string, number>();
+  private half = new Set<string>();
   constructor(private threshold = 3, private cooldownMs = 30_000, private now: () => number = () => Date.now()) {}
   isOpen(id: string): boolean {
     const t = this.openUntil.get(id);
     if (t === undefined) return false;
     if (this.now() >= t) {
       this.openUntil.delete(id); // half-open: allow one trial
+      this.half.add(id);
       this.fails.set(id, this.threshold - 1);
       return false;
     }
@@ -41,10 +51,12 @@ export class CircuitBreaker {
   success(id: string) {
     this.fails.set(id, 0);
     this.openUntil.delete(id);
+    this.half.delete(id);
   }
   failure(id: string) {
     const n = (this.fails.get(id) ?? 0) + 1;
     this.fails.set(id, n);
+    this.half.delete(id);
     if (n >= this.threshold) this.openUntil.set(id, this.now() + this.cooldownMs);
   }
   /** Manual reset (e.g. the user restored power). */
@@ -52,13 +64,27 @@ export class CircuitBreaker {
     if (id) {
       this.fails.delete(id);
       this.openUntil.delete(id);
+      this.half.delete(id);
     } else {
       this.fails.clear();
       this.openUntil.clear();
+      this.half.clear();
     }
   }
   state(id: string): 'closed' | 'open' {
     return this.isOpen(id) ? 'open' : 'closed';
+  }
+  /** Full picture for the Router window: state, consecutive failures and time left in the cooldown. */
+  snapshot(id: string): BreakerSnapshot {
+    const open = this.isOpen(id); // may flip open -> half-open
+    const until = this.openUntil.get(id);
+    return {
+      state: open ? 'open' : this.half.has(id) ? 'half-open' : 'closed',
+      fails: this.fails.get(id) ?? 0,
+      threshold: this.threshold,
+      remainingMs: open && until !== undefined ? Math.max(0, until - this.now()) : 0,
+      cooldownMs: this.cooldownMs,
+    };
   }
 }
 
@@ -108,10 +134,10 @@ export async function route(candidates: Candidate[], req: ChatRequest, o: Router
       } catch (e) {
         lastErr = e;
         const pe = e instanceof ProviderError ? e : new ProviderError('network', String((e as Error)?.message ?? e));
+        if (pe.kind !== 'cancelled' && pe.retryable) o.breaker?.failure(c.residentId);
         log({ residentId: c.residentId, ok: false, errorKind: pe.kind, message: pe.message, waitedMs: waited });
         if (pe.kind === 'cancelled') throw pe;
         if (!pe.retryable) break;
-        o.breaker?.failure(c.residentId);
         if (o.breaker?.isOpen(c.residentId)) break;
       }
     }

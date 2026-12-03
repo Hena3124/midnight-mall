@@ -5,6 +5,8 @@ import type { App } from '../ctx';
 import { modeBadge } from '../badges';
 import { clear, h, pct } from '../dom';
 import { avatar } from '../sprites';
+import { meanCI } from '../../core/stats';
+import { moveItem } from '../reorder';
 
 const PRESETS = [
   'chip said the lights died at the pager kiosk and 12 pagers went missing',
@@ -22,8 +24,21 @@ export function relayWindow(app: App) {
     const seed = h('input', { class: 'mini num', type: 'number', value: '7' });
     const tl = h('span', { class: 'mono' }, temp.value);
     const bl = h('span', { class: 'mono' }, bias.value);
-    temp.addEventListener('input', () => (tl.textContent = temp.value));
-    bias.addEventListener('input', () => (bl.textContent = bias.value));
+    temp.addEventListener('input', () => ((tl.textContent = temp.value), schedule()));
+    bias.addEventListener('input', () => ((bl.textContent = bias.value), schedule()));
+    seed.addEventListener('input', () => schedule());
+    let dragFrom = -1;
+    const auto = h('input', { type: 'checkbox', checked: true, id: 'relay-auto' });
+    let timer: number | undefined;
+    const changed = () => {
+      renderChain();
+      schedule();
+    };
+    const schedule = (ms = 250) => {
+      if (!auto.checked) return;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => void go(), ms);
+    };
     const chainBox = h('div', { class: 'chain' });
     const out = h('div', { class: 'relay-out' });
     const hopIds = CAST.filter((c) => c.type !== 'staff' && c.id !== 'rolo').map((c) => c.id);
@@ -31,8 +46,15 @@ export function relayWindow(app: App) {
       clear(
         chainBox,
         h('span', { class: 'chain-start' }, 'YOU'),
-        chain.map((id, i) => [h('span', { class: 'wire' }, '⟶'), h('button', { class: `hop-chip ${id === 'noodle' ? 'noodle' : ''}`, title: 'Remove hop', onclick: () => ((chain = chain.filter((_, j) => j !== i)), renderChain()) }, avatar(id, byId(id).palette, 2), byId(id).name.split(' ').pop(), h('i', {}, '×'))]),
-        h('span', { class: 'chain-add' }, '+ add hop:', hopIds.map((id) => h('button', { class: 'add-btn', title: `Add ${byId(id).name}`, onclick: () => (chain.length < 10 && chain.push(id), renderChain()) }, avatar(id, byId(id).palette, 1)))),
+        chain.map((id, i) => [h('span', { class: 'wire' }, '⟶'), h('button', {
+          class: `hop-chip ${id === 'noodle' ? 'noodle' : ''}`, draggable: true, title: 'Drag to reorder · click to remove',
+          ondragstart: (e: DragEvent) => { dragFrom = i; e.dataTransfer?.setData('text/plain', String(i)); },
+          ondragover: (e: DragEvent) => { e.preventDefault(); (e.currentTarget as HTMLElement).classList.add('over'); },
+          ondragleave: (e: DragEvent) => (e.currentTarget as HTMLElement).classList.remove('over'),
+          ondrop: (e: DragEvent) => { e.preventDefault(); if (dragFrom >= 0) { chain = moveItem(chain, dragFrom, i); dragFrom = -1; changed(); } },
+          onclick: () => ((chain = chain.filter((_, j) => j !== i)), changed()),
+        }, h('span', { class: 'grip' }, '⠿'), avatar(id, byId(id).palette, 2), byId(id).name.split(' ').pop(), h('i', {}, '×'))]),
+        h('span', { class: 'chain-add' }, '+ add hop:', hopIds.map((id) => h('button', { class: 'add-btn', title: `Add ${byId(id).name}`, onclick: () => (chain.length < 10 && chain.push(id), changed()) }, avatar(id, byId(id).palette, 1)))),
       );
     const chart = (hops: RelayHop[]) => {
       const W = 300, H = 110, n = hops.length;
@@ -46,10 +68,35 @@ export function relayWindow(app: App) {
       d.append(h('div', { class: 'legend' }, h('span', { class: 'lg drift' }, 'drift'), h('span', { class: 'lg ret' }, 'facts kept'), h('span', { class: 'muted' }, ' by hop')));
       return d;
     };
+    let runId = 0;
+    const sweepBox = h('div', { class: 'sweep' });
+    const sweep = async () => {
+      const N = 20;
+      clear(sweepBox, h('div', { class: 'empty' }, `Running ${N} seeds through this exact route…`));
+      const finals: number[] = [];
+      const rets: number[] = [];
+      for (let s = 1; s <= N; s++) {
+        const hops = await app.town.rumorRelay(rumor.value, chain, { temperature: Number(temp.value), copyBias: Number(bias.value), seed: s, quiet: true });
+        const last = hops[hops.length - 1];
+        finals.push(last.fromOriginal.drift);
+        rets.push(last.fromOriginal.retention);
+      }
+      const d = meanCI(finals);
+      const r = meanCI(rets);
+      clear(sweepBox,
+        h('div', { class: 'verdict-box' },
+          h('div', {}, `Over ${N} seeds, this route`), h('div', { class: 'big' }, `drift ${d.mean.toFixed(2)}`),
+          h('div', { class: 'muted small' }, `95% CI [${d.lo.toFixed(2)}, ${d.hi.toFixed(2)}] · facts kept ${pct(r.mean)} [${pct(r.lo)}–${pct(r.hi)}]`),
+          h('div', { class: 'dotstrip' }, finals.map((v) => h('i', { style: `left:${Math.round(v * 100)}%`, title: v.toFixed(2) }))),
+          h('div', { class: 'muted small' }, 'each dot = one seed’s final drift (0 left … 1 right). Drag the chain order and sweep again to compare routes.'),
+        ));
+    };
     const go = async () => {
       if (!chain.length) return;
-      clear(out, h('div', { class: 'empty' }, '📢 Broadcasting on the intercom…'));
+      const mine = ++runId;
+      clear(out, h('div', { class: 'empty' }, '✦ Broadcasting on the intercom…'));
       const hops = await app.town.rumorRelay(rumor.value, chain, { temperature: Number(temp.value), copyBias: Number(bias.value), seed: Number(seed.value) });
+      if (mine !== runId) return;
       let prev = rumor.value;
       const cards = hops.map((hp, i) => {
         const ops = wordDiff(prev, hp.text);
@@ -93,18 +140,23 @@ export function relayWindow(app: App) {
     };
     body.append(
       h('div', { class: 'form' },
-        h('label', {}, 'Start a rumor'), rumor,
-        h('div', { class: 'presets' }, PRESETS.map((p) => h('button', { class: 'preset', onclick: () => (rumor.value = p) }, p.slice(0, 36) + '…'))),
-        h('label', {}, 'Intercom route'), chainBox,
+        h('label', {}, 'Start a rumor (edit it: the drift re-measures)'), rumor,
+        h('div', { class: 'presets' }, PRESETS.map((p) => h('button', { class: 'preset', onclick: () => ((rumor.value = p), schedule(50)) }, p.slice(0, 36) + '…'))),
+        h('label', {}, 'Intercom route (drag the chips to reorder)'), chainBox,
         h('div', { class: 'sliders' },
           h('label', {}, 'Noodle temperature ', tl, temp),
           h('label', {}, 'Copy bias ', bl, bias),
           h('label', {}, 'Seed ', seed),
-          h('button', { class: 'gloss pink', onclick: go, id: 'btn-relay' }, '📢 Broadcast'),
+          h('label', { class: 'check' }, auto, 'live re-run'),
+          h('button', { class: 'gloss pink', onclick: go, id: 'btn-relay' }, '✦ Broadcast'),
+          h('button', { class: 'gloss aqua', onclick: () => void sweep(), id: 'btn-sweep' }, '≈ 20-seed sweep'),
         ),
       ),
+      sweepBox,
       out,
     );
+    rumor.addEventListener('input', () => schedule(500));
     renderChain();
+    void go();
   };
 }
