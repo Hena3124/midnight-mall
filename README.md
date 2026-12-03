@@ -1,5 +1,7 @@
 # Midnight Mall ✦ .exe
 
+**Live demo:** [https://midnight-mall.netlify.app](https://midnight-mall.netlify.app) — opens in Demo mode with no API keys. Noodle (the from-scratch model) runs in your browser.
+
 **Your AIs work the night shift.** Midnight Mall is a y2k pixel mall that doubles as one control panel for every AI and agent you use. Each AI runs a shop. You hand out tasks, chain them into workflows, ask them all the same question, and stress-test them with outages, poisoned documents and broken output. The mall also has a tiny brain of its own, **Noodle**, a language model trained from scratch in this repo that runs in your browser and drives the mall's gossip, moods and friendships.
 
 ![Midnight Mall desktop](docs/img/mall.png)
@@ -124,6 +126,7 @@ flowchart LR
 ```bash
 npm install
 npm run dev            # open the printed localhost URL (Demo mode works with zero keys)
+# or just open the live demo: https://midnight-mall.netlify.app
 npm test               # 77 TypeScript tests (adapters, router + breaker, guard, schema, cost, town, parity, live trainer gradients, stats, receipts)
 python3 -m unittest ml/test_ml.py   # 6 Python tests (determinism, gradient check, reproducible training)
 npm run build          # static site in dist/, deployable to any static host

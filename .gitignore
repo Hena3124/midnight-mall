@@ -4,3 +4,4 @@ dist
 *.local
 ml/data/
 __pycache__/
+.netlify
