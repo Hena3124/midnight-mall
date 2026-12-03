@@ -47,6 +47,16 @@ export class CircuitBreaker {
     this.fails.set(id, n);
     if (n >= this.threshold) this.openUntil.set(id, this.now() + this.cooldownMs);
   }
+  /** Manual reset (e.g. the user restored power). */
+  reset(id?: string) {
+    if (id) {
+      this.fails.delete(id);
+      this.openUntil.delete(id);
+    } else {
+      this.fails.clear();
+      this.openUntil.clear();
+    }
+  }
   state(id: string): 'closed' | 'open' {
     return this.isOpen(id) ? 'open' : 'closed';
   }

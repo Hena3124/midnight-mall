@@ -172,6 +172,8 @@ def main():
     results["train_curves"] = {str(s): {"val_loss": l["val_loss"], "best": l["best_val_loss"], "seconds": l["train_seconds"]} for s, (_, _, l) in zip(SEEDS, seed_runs)}
     with open(os.path.join(HERE, "results", "eval.json"), "w") as f:
         json.dump(results, f, indent=1)
+    with open(os.path.join(os.path.dirname(HERE), "public", "brain", "eval.json"), "w") as f:
+        json.dump(results, f)
     print(json.dumps({k: results[k] for k in ("lm", "tasks")}, indent=1))
     print(json.dumps(results["drift"]))
 

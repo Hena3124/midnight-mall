@@ -41,6 +41,16 @@ describe('Town in demo mode (everything simulated except Noodle)', () => {
     expect(town.feed.some((f) => f.source === 'noodle')).toBe(true);
   });
 
+  it('restoring power clears faults and the open circuit so the resident answers again', async () => {
+    town.powerCut('chip', 'outage', 10);
+    await town.runTask('chip', 'x');
+    expect(town.breaker.state('chip')).toBe('open');
+    town.restorePower();
+    const r = await town.call('chip', { system: '', messages: [{ role: 'user', content: 'hi' }], model: '' }, { title: 't', kind: 'task', failover: false });
+    expect(r.status).toBe('ok');
+    expect(r.residentId).toBe('chip');
+  });
+
   it('rumor: guard off lets the scripted intern get injected; strict guard stops it', async () => {
     const off = await town.plantRumor(['chip', 'fountaine'], 'off');
     expect(off.results.find((r) => r.id === 'chip')!.compromised).toBe(true);

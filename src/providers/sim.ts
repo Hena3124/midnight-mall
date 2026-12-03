@@ -56,8 +56,8 @@ export class SimProvider implements Provider {
       const central = String(req.meta?.mostCentral ?? 'fountaine');
       const pair = (req.meta?.leastAligned as string[] | null) ?? null;
       return JSON.stringify({
-        consensus: `Most of the court leans the way ${central} put it: start small, measure, and keep people in the loop.`,
-        disagreements: pair ? [`${pair[0]} and ${pair[1]} disagree most on how fast to move.`] : [],
+        consensus: `[Simulated synthesis] The answer closest to everyone else's (highest average word overlap) is ${central}'s, so that is the pick. A live mayor would read the answers and explain the trade-offs.`,
+        disagreements: pair ? [`${pair[0]} and ${pair[1]} overlap the least, so that is the biggest split.`] : [],
         pick: central,
       });
     }
