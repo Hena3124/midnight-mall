@@ -29,7 +29,7 @@ export function taskBoard(app: App) {
     let n = 0;
     const who = h('select', { class: 'field' }, AI_RESIDENTS.map((r) => h('option', { value: r.id }, `${r.name} · ${r.shop} (${r.tool})`)));
     const prompt = h('textarea', { class: 'field', rows: 3, placeholder: 'What should they do tonight?' });
-    prompt.value = IDEAS.chip;
+    prompt.value = IDEAS[who.value] ?? '';
     who.addEventListener('change', () => (prompt.value = IDEAS[who.value] ?? ''));
     const list = h('div', { class: 'tasks' });
     const render = () =>

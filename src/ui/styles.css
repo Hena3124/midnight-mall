@@ -168,9 +168,9 @@ textarea.field { resize: vertical; }
 .ev-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
 .gloss {
   font-family: var(--ui); font-size: 12px; padding: 7px 14px; border: 2px solid var(--ink); border-radius: 999px; cursor: pointer; text-decoration: none; display: inline-block;
-  box-shadow: 3px 3px 0 var(--ink); position: relative; overflow: hidden; color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink); position: relative; overflow: hidden; color: var(--ink); isolation: isolate; font-weight: bold;
 }
-.gloss::after { content: ''; position: absolute; left: 8%; right: 8%; top: 2px; height: 40%; border-radius: 999px; background: rgba(255, 255, 255, 0.6); pointer-events: none; }
+.gloss::after { content: ''; position: absolute; left: 8%; right: 8%; top: 2px; height: 40%; border-radius: 999px; background: rgba(255, 255, 255, 0.45); pointer-events: none; z-index: -1; }
 .gloss:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 .gloss.red { background: linear-gradient(180deg, #ffb0bf, #ff3d6e); }
 .gloss.pink { background: linear-gradient(180deg, #ffc8ef, #ff4fb8); }
