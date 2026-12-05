@@ -14,6 +14,7 @@ import { brainLab } from './ui/windows/brainlab';
 import { buddyList } from './ui/windows/buddy';
 import { centerCourt } from './ui/windows/court';
 import { arenaWindow } from './ui/windows/arena';
+import { atlasWindow } from './ui/windows/atlas';
 import { gymWindow } from './ui/windows/gym';
 import { receiptsWindow } from './ui/windows/receipts';
 import { routerWindow } from './ui/windows/router';
@@ -94,6 +95,7 @@ async function boot() {
     { id: 'court', label: 'Center Court', title: 'Center Court · Town Hall', icon: '◍', theme: 'aqua', x: 160, y: 30, w: 1000, h: 740, render: centerCourt(app) },
     { id: 'workflows', label: 'Workflows', title: 'Workflow Cartridges', icon: '▣', theme: 'lime', x: 200, y: 30, w: 960, h: 760, render: workflowsWindow(app) },
     { id: 'relay', label: 'Rumor Relay', title: 'Rumor Relay · watch a rumor drift', icon: '✦', theme: 'bubblegum', x: 130, y: 20, w: 1150, h: 780, render: relayWindow(app) },
+    { id: 'atlas', label: 'Drift Atlas', title: 'Drift Atlas · which routes keep the story straight', icon: '◇', theme: 'grape', x: 150, y: 24, w: 1150, h: 800, render: atlasWindow(app) },
     { id: 'brain', label: 'Brain Lab', title: 'Brain Lab · Noodle', icon: '❂', theme: 'grape', x: 170, y: 24, w: 1060, h: 770, render: brainLab(app) },
     { id: 'gym', label: 'Training Gym', title: 'Training Gym · train Noodle live', icon: '▲', theme: 'lime', x: 150, y: 20, w: 1140, h: 790, render: gymWindow(app) },
     { id: 'router', label: 'Router', title: 'Router · retries, breaker, failover', icon: 'ϟ', theme: 'tangerine', x: 190, y: 24, w: 1040, h: 780, render: routerWindow(app) },

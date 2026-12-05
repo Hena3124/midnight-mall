@@ -42,6 +42,29 @@ export function bootstrapCI(n: number, stat: (idx: number[]) => number, seed: nu
   return { mean: stat(all), lo: vals[Math.floor(0.025 * B)], hi: vals[Math.ceil(0.975 * B) - 1], n };
 }
 
+/**
+ * Paired bootstrap difference of means: `a[i]` and `b[i]` must come from the same trial
+ * (e.g. the same rumor and seed run through two different routes), so each resample compares
+ * like with like. Mirrors the diffVsCount pattern in taskReport below.
+ */
+export function diffCI(a: number[], b: number[], seed: number, B = 1000): Interval {
+  const n = Math.min(a.length, b.length);
+  return bootstrapCI(
+    n,
+    (idx) => {
+      let sa = 0;
+      let sb = 0;
+      for (const i of idx) {
+        sa += a[i];
+        sb += b[i];
+      }
+      return sa / idx.length - sb / idx.length;
+    },
+    seed,
+    B,
+  );
+}
+
 export function macroF1(y: string[], yhat: string[], labels: string[]): number {
   let tot = 0;
   for (const l of labels) {

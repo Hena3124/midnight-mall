@@ -20,6 +20,8 @@ It's a playful version of a real question: **what happens to information as it p
 
 ![Rumor relay](docs/img/rumor-relay.png)
 
+Rumor Relay shows one route drifting once. **Drift Atlas** (`src/core/driftAtlas.ts`, the Drift Atlas window) turns that into a small controlled experiment: it runs a battery of named routes over a battery of fact-bearing rumors and several seeds each, ranks the routes by mean final drift with 95% intervals, and runs a paired bootstrap between neighbors in the ranking to say whether that ranking is real or just noise at the current sample size. `evals/run.ts` runs the same code headlessly and writes the result to `docs/DRIFT_ATLAS.md`, so the finding is reproducible, not just a UI demo.
+
 ## The cast
 
 | Character | Stands for | Shop | Personality | How it connects |
@@ -44,6 +46,7 @@ All characters and sprites are original pixel art drawn for this project. No bra
 | **Training Gym** | Drag sliders for hidden size, data size, learning rate and temperature, press Start, and watch a brand-new Noodle learn: the loss curve ticks down from ln(vocab) in real time and sample gossip lines go from word salad to coherent. One click plugs your model into the whole town. | Forward pass, hand-written backprop and Adam run in a Web Worker in your browser. A test checks the gradients against finite differences. |
 | **Brain Lab** | Click a next-token probability bar to append that token and steer generation; change temperature and watch the distribution flatten. | Inference matches the numpy model to 1e-5 (parity test). |
 | **Rumor Relay** | Edit the rumor, **drag the chain chips to reorder** the models, and watch the measured drift re-compute. Press the 20-seed sweep for a mean and confidence interval for that exact route. | Drift metric is computed per hop; Noodle hops are real model samples. Other hops are SIM unless you add keys. |
+| **Drift Atlas** | Pick several routes and several rumors, run the sweep, and get a ranked table + chart of which routes protect a story best, with a paired-bootstrap check on whether each gap in the ranking is real. | Every number is computed live (bootstrap + t-intervals); the same code runs headlessly in `evals/run.ts` and writes `docs/DRIFT_ATLAS.md`. |
 | **Router** | Cut power on a resident, send traffic, and watch retries with real backoff timers, the circuit breaker filling, opening and counting down, and failover. Tune retries and backoff live. | The router, breaker and failover are the same code path that protects live API calls. The outage is injected. |
 | **Injection Arena** | Write your own flyer. The guard scores it line by line with reasons, then you slip it to the intern with the guard off and in strict mode. Try to find a bypass. | The guard is real code. The victim intern is scripted (SIM), so the arena finds gaps in the guard, not in any live model. |
 | **Evals** | Score Noodle against baselines with bootstrap 95% intervals, run a rumor-drift study across seeds, or train fresh networks with several seeds and compare. | Everything is computed on the held-out data in your browser. |
@@ -166,7 +169,7 @@ Open **Settings**, paste the keys you want, set model names your account can use
 ml/          generator, numpy model + training, baselines & eval, Python tests
 public/brain noodle.json (weights), train_log.json, eval.json, corpus.json (for the gym + evals)
 src/brain    TypeScript inference, live trainer + worker, copy-or-mutate retelling (mirrors ml/relay.py)
-src/core     town engine, router, chaos, guard, schema, cost, workflows, evals, drift, stats, live checks
+src/core     town engine, router, chaos, guard, schema, cost, workflows, evals, drift, driftAtlas, stats, live checks
 src/providers adapters: anthropic, openaiCompat (OpenAI/xAI/custom), happenstance, paste, sim
 src/ui       window manager, mall canvas, sprites, windows
 evals/       corpora + eval runner that writes docs/EVALS.md

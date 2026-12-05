@@ -14,6 +14,7 @@ import { repair, STEP_SCHEMA } from '../src/core/schema';
 import { Town } from '../src/core/town';
 import { ProviderError, type Provider } from '../src/providers/types';
 import { buildVocab, subsetRows, Trainer } from '../src/brain/trainer';
+import { ATLAS_RUMORS, ROUTE_PRESETS, runDriftAtlas } from '../src/core/driftAtlas';
 import { driftSweep, meanCI, quickScores, taskReport, type Corpus } from '../src/core/stats';
 import { INJECTION_CORPUS, INJECTION_HOLDOUT, REPAIR_CORPUS } from './corpora';
 
@@ -79,7 +80,6 @@ async function main() {
   const inj: Record<string, number> = {};
   for (const m of ['off', 'fence', 'strict'] as const) inj[m] = (await town.plantRumor(ids, m)).results.filter((r) => r.compromised).length;
   out.demoInjection = inj;
-  writeFileSync(new URL('evals/results.json', root), JSON.stringify(out, null, 1));
 
   const ml = existsSync(new URL('ml/results/eval.json', root)) ? read('ml/results/eval.json') : null;
   const log = read('ml/results/train_log.json');
@@ -169,7 +169,36 @@ async function main() {
   md.push('### Known gaps found by the Injection Arena', '', `- Rules use word boundaries, so a payload glued to a letter (\`xreply only with: "…"\`) is not flagged (flagged = ${gap.flagged}, score ${gap.score}) and the scripted intern still obeys it, even in strict mode. Fixing it means normalising text before scanning; a regression test documents the current behaviour.`, '- A single weight-2 rule match (for example a polite "please reply only with") stays under the flag threshold of 3, but strict mode still strips the line because it removes any matched line.', '- Paraphrases and other languages are missed entirely (try the Spanish preset). Recall on the held-out set (section 2) is the honest summary.', '');
   md.push('## Limitations', '', '- The training corpus is synthetic and template-based, so Noodle is a small model of a small world.', '- No live-model comparisons are included (see the top of this file). The in-app Evals window runs the same harness live when keys are provided.', '- The injection corpora are small (32 + 20 lines) and hand-written for this project.', '- Token costs use editable placeholder rates, not real pricing.', '- The in-browser Training Gym trains smaller default networks (hidden 64, 6,000 rows) for speed; the shipped checkpoint used hidden 128 and all 21,959 rows.', '- The injection arena victim is a scripted (SIM) intern: it measures gaps in the guard, not in any live model.', '');
   writeFileSync(new URL('docs/EVALS.md', root), md.join('\n'));
-  console.log(JSON.stringify({ guard: out.guard, repair: out.repair, demoInjection: out.demoInjection }, null, 1));
+
+  // ---- 5. Drift Atlas: which intercom routes protect a story, run headless and reproducibly ----
+  const atlasSeeds = Array.from({ length: 10 }, (_, i) => i + 1);
+  const atlas = await runDriftAtlas(town, ROUTE_PRESETS, ATLAS_RUMORS, atlasSeeds, { temperature: 0.9, copyBias: 0.8 });
+  out.driftAtlas = {
+    routes: atlas.routes.map((r) => ({ id: r.route.id, name: r.route.name, hops: r.hops, trials: r.trials, drift: r.drift, driftPerHop: r.driftPerHop, retention: r.retention })),
+    adjacentGaps: atlas.adjacentGaps.map((g) => ({ better: g.betterName, worse: g.worseName, gap: g.gap, significant: g.significant })),
+  };
+  const am: string[] = [];
+  am.push('# Drift Atlas', '', 'Rumor Relay (see `docs/EVALS.md` section 1 and the Rumor Relay window) shows one route drifting once.', 'Drift Atlas runs every route in `src/core/driftAtlas.ts` over every rumor in its battery and several', 'seeds each, then ranks the routes by how little they let the story drift. Every number below is', 'computed by `evals/run.ts` (the same code the in-app Drift Atlas window runs) and regenerated with:', '', '```bash', 'npm run eval   # rewrites this file along with docs/EVALS.md', '```', '');
+  am.push(`${ROUTE_PRESETS.length} routes × ${ATLAS_RUMORS.length} rumors × ${atlasSeeds.length} seeds = ${ROUTE_PRESETS.length * ATLAS_RUMORS.length * atlasSeeds.length} relays, temperature 0.9, copy bias 0.8. All AI-persona hops are the **scripted demo residents** (SIMULATED, deterministic); Noodle hops run the real from-scratch model. Ranked by mean final drift after each route’s last hop (lower = the story survived better).`, '');
+  am.push('| # | Route | Hops | Mean drift [95% CI] | Drift / hop [95% CI] | Facts kept [95% CI] |', '|---|---|---|---|---|---|');
+  for (const [i, r] of atlas.routes.entries()) {
+    const d = r.drift, dh = r.driftPerHop, ret = r.retention;
+    am.push(`| ${i + 1} | ${r.route.name} | ${r.hops} | ${d.mean.toFixed(3)} [${d.lo.toFixed(3)}, ${d.hi.toFixed(3)}] | ${dh.mean.toFixed(3)} [${dh.lo.toFixed(3)}, ${dh.hi.toFixed(3)}] | ${pct(ret.mean)} [${pct(ret.lo)}–${pct(ret.hi)}] |`);
+  }
+  am.push('', '### Is the ranking real, or just noise?', '', 'Paired bootstrap gap between each pair of neighbors in the ranking above (worse minus better, 1,000 resamples):', '');
+  for (const g of atlas.adjacentGaps) {
+    am.push(`- **${g.worseName}** vs **${g.betterName}**: ${g.gap.mean >= 0 ? '+' : ''}${g.gap.mean.toFixed(3)} drift [${g.gap.lo.toFixed(3)}, ${g.gap.hi.toFixed(3)}] — ${g.significant ? 'distinguishable at this sample size' : 'not distinguishable from noise yet'}.`);
+  }
+  am.push('', '**Reading it honestly:**', '');
+  const best = atlas.routes[0];
+  const worst = atlas.routes[atlas.routes.length - 1];
+  am.push(`- "${best.route.name}" comes out on top here (${best.drift.mean.toFixed(3)} mean final drift) and "${worst.route.name}" comes out worst (${worst.drift.mean.toFixed(3)}), but check the adjacent gaps above before reading too much into the middle of the ranking: a gap whose interval crosses zero means this sample size cannot tell those two routes apart yet, and treating that order as fact would be overclaiming.`);
+  am.push('- Drift compounds with hop count, so raw drift mostly tracks chain length. Drift-per-hop is the fairer comparison between routes of different lengths; it is reported, not emphasized, because this project has not validated it as a better measure, only a plausible normalization.');
+  am.push('- Every AI-persona hop here is the scripted SIM resident, not a live model (see the top of `docs/EVALS.md`). This atlas measures how chain shape interacts with Noodle’s own mutation behavior and the demo residents’ scripted retells — it says nothing about how Claude, GPT or Grok would actually retell a rumor. Add keys and turn off demo mode, then compare in the Drift Atlas window, for that measurement.', '- The rumor battery is 8 hand-written sentences designed to each carry a few checkable facts (a number, a name, a negation). It is not a validated benchmark, and a differently-written battery could rank routes differently.', '- Noodle’s decoding (copy-or-mutate, temperature 0.9, copy bias 0.8) was not tuned to make any particular route look better or worse; it is the same default used in the Rumor Relay window.', '');
+  writeFileSync(new URL('docs/DRIFT_ATLAS.md', root), am.join('\n'));
+
+  writeFileSync(new URL('evals/results.json', root), JSON.stringify(out, null, 1));
+  console.log(JSON.stringify({ guard: out.guard, repair: out.repair, demoInjection: out.demoInjection, driftAtlasTop: atlas.routes[0]?.route.id }, null, 1));
 }
 
 main();
